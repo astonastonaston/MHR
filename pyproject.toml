@@ -1,6 +1,6 @@
 [project]
 authors = [{name = "MHR Contributors"}]
-dependencies = ["torch", "trimesh>=4.8.3,<5"]
+dependencies = ["torch", "trimesh>=4.10.1,<5", "scikit-learn>=1.8.0,<2", "tqdm>=4.67.1,<5", "smplx>=0.1.28,<0.2"]
 name = "mhr"
 requires-python = ">= 3.11"
 dynamic = ["version"]

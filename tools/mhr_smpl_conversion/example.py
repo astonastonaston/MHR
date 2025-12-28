@@ -27,6 +27,8 @@ import torch
 import trimesh
 from mhr.mhr import MHR
 from conversion import Conversion
+from pathlib import Path
+import pdb
 
 _INPUT_FILE = "./data/example_smplx_poses.npy"  # Directory to store input data
 _OUTPUT_DIR = "./tmp_results"  # Directory to store conversion results
@@ -65,13 +67,29 @@ class DEMO:
                         ".npz", "_generate_from_npz.pkl"
                     )
                     if not os.path.exists(converted_smpl_model_file):
-                        smpl_model_data = dict(np.load(smpl_model_file))
+                        smpl_model_data = dict(np.load(smpl_model_file, allow_pickle=True))
+                        # print(smpl_model_data['J_regressor'])
                         import pickle
                         with open(converted_smpl_model_file, "wb") as f:
                             pickle.dump(smpl_model_data, f)
                     self.smpl_model = smplx.SMPL(
                         model_path=converted_smpl_model_file,
                     )
+                    print("loaded smpl model data from npz")
+                    print("SMPL module attributes:")
+                    print([k for k in dir(self.smpl_model) if not k.startswith("_")])
+                    print("body pose shape:", self.smpl_model.body_pose.shape)
+                    print("global orien:", self.smpl_model.global_orient.shape)
+                    print("Parents:", self.smpl_model.parents)              # (24,) for self.smpl_model, (22,) body
+                    print("NUM_JOINTS:", self.smpl_model.NUM_JOINTS)
+                    print("num_betas:", self.smpl_model.num_betas)
+                    print("faces:", self.smpl_model.faces.shape)
+                    # self.smpl_model = smplx.create(
+                    #     model_path="/home/nan/Desktop/NRMFOptim/smplhub/smpl",
+                    #     model_type="smpl",
+                    #     gender="neutral",
+                    # )
+
         if smplx_model_file is not None:
             self.smplx_model = smplx.SMPLX(
                 model_path=smplx_model_file,
@@ -82,18 +100,18 @@ class DEMO:
         smpl_paras, smplx_paras = self._get_parameter_data(input_smplx_pose_file)
         os.makedirs(output_dir, exist_ok=True)
 
-        # Example 1: Convert the SMPL parameters to MHR with PyMomentum and multiple identities
-        if self.smpl_model is not None:
-            print(
-                "\nConverting SMPL parameters to MHR with PyMomentum and multiple identities."
-            )
-            example_output_dir = output_dir + "/smpl_para2mhr_pymomentum"
-            os.makedirs(example_output_dir, exist_ok=True)
-            mhr_vertices = (
-                self.example_smpl_parameters_to_mhr_with_pymomentum_multiple_identity(
-                    smpl_paras, example_output_dir
-                )
-            )
+        # # Example 1: Convert the SMPL parameters to MHR with PyMomentum and multiple identities
+        # if self.smpl_model is not None:
+        #     print(
+        #         "\nConverting SMPL parameters to MHR with PyMomentum and multiple identities."
+        #     )
+        #     example_output_dir = output_dir + "/smpl_para2mhr_pymomentum"
+        #     os.makedirs(example_output_dir, exist_ok=True)
+        #     mhr_vertices = (
+        #         self.example_smpl_parameters_to_mhr_with_pymomentum_multiple_identity(
+        #             smpl_paras, example_output_dir
+        #         )
+        #     )
 
         # Example 2: Convert the SMPLX meshes to MHR with PyTorch and single identity
         if self.smplx_model is not None:
@@ -142,7 +160,11 @@ class DEMO:
             smplx_mesh.export(f"{output_dir}/{i:03d}_smpl.ply")
 
         # ***** Core conversion code *****
-        mhr_model = MHR.from_files(lod=1, device=self._device)
+        print("MHR model loadedsasa:")
+        mhr_model = MHR.from_files(lod=1, folder=Path("/home/nan/Desktop/MHR/assets"), device=self._device)
+        # mhr_model = torch.jit.load("/home/nan/Desktop/MHR/assets/mhr_model.pt")
+        print("MHR model loaded:")
+        print(mhr_model)
         converter = Conversion(
             mhr_model=mhr_model, smpl_model=self.smpl_model, method="pymomentum"
         )
@@ -190,7 +212,9 @@ class DEMO:
         input_smpl_vertices = torch.stack(input_smpl_vertices, dim=0)
 
         # ***** Core conversion code *****
-        mhr_model = MHR.from_files(lod=1, device=self._device)
+        # mhr_model = torch.jit.load("/home/nan/Desktop/MHR/assets/mhr_model.pt")
+        mhr_model = MHR.from_files(lod=1, folder=Path("/home/nan/Desktop/MHR/assets"), device=self._device)
+        print(mhr_model)
         converter = Conversion(
             mhr_model=mhr_model, smpl_model=self.smplx_model, method="pytorch"
         )
@@ -207,6 +231,15 @@ class DEMO:
 
         print("Conversion errors:")
         print(conversion_results.result_errors)
+        # pdb.set_trace()
+        # print(conversion_results.result_meshes.shape)
+        # print(conversion_results.result_parameters.shape)
+        # print(conversion_results.result_vertices.shape)
+
+    # result_meshes: list[trimesh.Trimesh] | None = None
+    # result_vertices: np.ndarray | None = None
+    # result_parameters: dict[str, torch.Tensor] | None = None
+    # result_errors: np.ndarray | None = None
 
         # Save the results
         for i, mesh in enumerate(conversion_results.result_meshes):
@@ -219,7 +252,8 @@ class DEMO:
         self, mhr_parameters: dict, output_dir: str
     ):
         """Convert MHR parameters to PyTorch."""
-        mhr_model = MHR.from_files(lod=1, device=self._device)
+        mhr_model = MHR.from_files(lod=1, folder=Path("/home/nan/Desktop/MHR/assets"), device=self._device)
+        # mhr_model = torch.jit.load("/home/nan/Desktop/MHR/assets/mhr_model.pt")
         converter = Conversion(
             mhr_model=mhr_model, smpl_model=self.smplx_model, method="pytorch"
         )
@@ -229,6 +263,8 @@ class DEMO:
         for i, mesh in enumerate(mhr_meshes):
             mesh.vertices /= 100.0
             mesh.export(f"{output_dir}/{i:03d}_mhr.ply")
+        print("mhr_parameters for input smpl conversion:")
+        # print(mhr_parameters)
 
         conversion_results = converter.convert_mhr2smpl(
             mhr_vertices=None,
@@ -240,6 +276,7 @@ class DEMO:
             return_fitting_errors=True,
         )
 
+        pdb.set_trace()
         print("Conversion errors:")
         print(conversion_results.result_errors)
 
@@ -338,3 +375,8 @@ if __name__ == "__main__":
     args = _parse_arguments()
     demo = DEMO()
     demo.run_examples(args.input, args.output, args.smpl, args.smplx)
+
+# pixi run -> create env locally under ./.pixi/envs/mhr based on the .toml file, and then run on that env
+# if using pixi shell, better separate terminals for running this file to avoid conflict
+
+

@@ -108,6 +108,7 @@ class MHR(torch.nn.Module):
         blendshapes_data = np.load(blendshapes_path)
 
         # Pose correctives model
+        # corrective model = activation + blendshapes
         pose_correctives_model = None
         has_pose_correctives = (
             has_pose_corrective_blendshapes(blendshapes_data)
@@ -142,6 +143,7 @@ class MHR(torch.nn.Module):
         model_path = get_mhr_model_path(folder)
         assert os.path.exists(fbx_path), f"FBX file not found at {fbx_path}"
         assert os.path.exists(model_path), f"Model file not found at {model_path}"
+
         # Load rig and model parameterization
         character = pym_geometry.Character.load_fbx(
             fbx_path, model_path, load_blendshapes=True
@@ -155,11 +157,13 @@ class MHR(torch.nn.Module):
         character = character.with_blend_shape(
             character.blend_shape
         )  # update parameter transform to include blendshape coefficients
+
         # Assert number of parameters now include blendshape coefficients
         assert character.parameter_transform.size == (
             n_params + NUM_IDENTITY_BLENDSHAPES + NUM_FACE_EXPRESSION_BLENDSHAPES
         )
         # Set parameter sets for identity / facial expressions
+        # character = transform + blendshapes
         set_blendshape_parameter_sets(character)
 
         # Retrieve correctives paths and create full model
@@ -241,7 +245,7 @@ class MHR(torch.nn.Module):
             joint_parameters
         )
 
-        # Apply pose correctives
+        # Apply pose correctives locally in rest pose
         linear_model_unposed = rest_pose
         if apply_correctives:
             linear_model_pose_correctives = self.pose_correctives_model.forward(
@@ -249,7 +253,7 @@ class MHR(torch.nn.Module):
             )
             linear_model_unposed += linear_model_pose_correctives
 
-        # Compute vertices
+        # Compute vertices on global pose
         verts = self.character_torch.skin_points(
             skel_state=skel_state, rest_vertex_positions=linear_model_unposed
         )
